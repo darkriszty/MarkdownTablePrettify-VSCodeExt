@@ -5,6 +5,8 @@ All notable changes will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Issue #120: Tables inside fenced code blocks (``` and ~~~) are no longer formatted.
 
 ## 4.1.0 - 2026-05-22
 ### Added

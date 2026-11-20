@@ -14,8 +14,14 @@ export class TableFinder {
         // look for the separator row, assume table starts 1 row before & ends when invalid
         let rowIndex = startLine;
         let isInIgnoreBlock = false;
+        const fencedCodeLines = this.getFencedCodeLines(document);
 
         while (rowIndex < document.lines.length) {
+            if (fencedCodeLines[rowIndex]) {
+                rowIndex++;
+                continue;
+            }
+
             if (document.lines[rowIndex].value.trim() == this._ignoreStart) {
                 isInIgnoreBlock = true;
             } else if (document.lines[rowIndex].value.trim() == this._ignoreEnd) {
@@ -23,7 +29,7 @@ export class TableFinder {
             }
 
             if (!isInIgnoreBlock) {
-                const nextRangeResult = this.getRangeAtSeparatorRow(document, rowIndex);
+                const nextRangeResult = this.getRangeAtSeparatorRow(document, rowIndex, fencedCodeLines);
                 isInIgnoreBlock = nextRangeResult.ignoreBlockStarted;
 
                 if (nextRangeResult.range != null) {
@@ -41,13 +47,18 @@ export class TableFinder {
             return null;
         }
 
+        const fencedCodeLines = this.getFencedCodeLines(document);
+        if (fencedCodeLines[lineIndex]) {
+            return null;
+        }
+
         // search locally around the cursor
         const trySeparator = (separatorRowIndex: number): Range | null => {
-            if (this.isLineInsideIgnoreBlock(document, separatorRowIndex)) {
+            if (fencedCodeLines[separatorRowIndex] || this.isLineInsideIgnoreBlock(document, separatorRowIndex, fencedCodeLines)) {
                 return null;
             }
 
-            const range = this.getRangeAtSeparatorRow(document, separatorRowIndex).range;
+            const range = this.getRangeAtSeparatorRow(document, separatorRowIndex, fencedCodeLines).range;
             return range != null && range.startLine <= lineIndex && lineIndex <= range.endLine
                 ? range
                 : null;
@@ -80,10 +91,14 @@ export class TableFinder {
         return null;
     }
 
-    private isLineInsideIgnoreBlock(document: Document, lineIndex: number): boolean {
+    private isLineInsideIgnoreBlock(document: Document, lineIndex: number, fencedCodeLines: boolean[]): boolean {
         let ignoreBlockStarted = false;
 
         for (let index = 0; index <= lineIndex && index < document.lines.length; index++) {
+            if (fencedCodeLines[index]) {
+                continue;
+            }
+
             const trimmedLine = document.lines[index].value.trim();
             if (trimmedLine == this._ignoreStart) {
                 ignoreBlockStarted = true;
@@ -95,15 +110,20 @@ export class TableFinder {
         return ignoreBlockStarted;
     }
 
-    private getRangeAtSeparatorRow(document: Document, separatorRowIndex: number): { range: Range | null, ignoreBlockStarted: boolean } {
+    private getRangeAtSeparatorRow(document: Document, separatorRowIndex: number, fencedCodeLines: boolean[]): { range: Range | null, ignoreBlockStarted: boolean } {
         if (!this._tableValidator.lineIsValidSeparator(document.lines[separatorRowIndex].value)) {
             return { range: null, ignoreBlockStarted: false };
         }
 
-        return this.getNextValidTableRange(document, separatorRowIndex);
+        // the header row cannot be part of a fenced code block
+        if (fencedCodeLines[separatorRowIndex - 1]) {
+            return { range: null, ignoreBlockStarted: false };
+        }
+
+        return this.getNextValidTableRange(document, separatorRowIndex, fencedCodeLines);
     }
 
-    private getNextValidTableRange(document: Document, separatorRowIndex: number): { range: Range | null, ignoreBlockStarted: boolean} {
+    private getNextValidTableRange(document: Document, separatorRowIndex: number, fencedCodeLines: boolean[]): { range: Range | null, ignoreBlockStarted: boolean} {
         let firstTableFileRow = separatorRowIndex - 1;
         let lastTableFileRow = separatorRowIndex;
         let selection = null;
@@ -117,6 +137,11 @@ export class TableFinder {
 
         lastTableFileRow++;
         while (lastTableFileRow < document.lines.length) {
+            // a fenced code block ends the table
+            if (fencedCodeLines[lastTableFileRow]) {
+                break;
+            }
+
             // when the ignore-start is in the middle of a possible table don't go further
             if (document.lines[lastTableFileRow].value.trim() == this._ignoreStart) {
                 ignoreBlockedStarted = true;
@@ -138,5 +163,36 @@ export class TableFinder {
             range: selection != null ? new Range(firstTableFileRow, lastTableFileRow - 1) : null,
             ignoreBlockStarted: ignoreBlockedStarted
         };
+    }
+
+    /**
+     * Marks the lines of fenced code blocks (``` or ~~~), fences included.
+     * The content of a fenced code block is literal text, not a table: https://github.github.com/gfm/#fenced-code-blocks
+     * A fence that is not closed runs to the end of the document.
+     */
+    private getFencedCodeLines(document: Document): boolean[] {
+        const fencedCodeLines: boolean[] = new Array(document.lines.length).fill(false);
+        let openingFence: string | null = null;
+
+        for (let index = 0; index < document.lines.length; index++) {
+            const line = document.lines[index].value.trim();
+
+            if (openingFence == null) {
+                const match = line.match(/^(`{3,}|~{3,})(.*)$/);
+                // the info string of a backtick fence cannot contain backticks (that is inline code)
+                if (match != null && !(match[1][0] == "`" && match[2].includes("`"))) {
+                    openingFence = match[1];
+                    fencedCodeLines[index] = true;
+                }
+            } else {
+                fencedCodeLines[index] = true;
+                const match = line.match(/^(`{3,}|~{3,})$/);
+                if (match != null && match[1][0] == openingFence[0] && match[1].length >= openingFence.length) {
+                    openingFence = null;
+                }
+            }
+        }
+
+        return fencedCodeLines;
     }
 }
