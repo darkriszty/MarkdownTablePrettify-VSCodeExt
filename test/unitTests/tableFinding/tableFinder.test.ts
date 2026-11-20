@@ -319,6 +319,110 @@ suite("TableFinder tests", () => {
         assert.strictEqual(range, null);
     });
 
+    test("getNextRange() skips a table inside a backtick fenced code block", () => {
+        const sut = createSut();
+        const document = new Document([
+            "```",
+            "|a|b|",
+            "|-|-|",
+            "```",
+            "|c|d|",
+            "|-|-|"
+        ].join("\n"));
+
+        let range = sut.getNextRange(document, 0);
+
+        assert.deepStrictEqual(range, new Range(4, 5));
+    });
+
+    test("getNextRange() skips a table inside a tilde fenced code block with an info string", () => {
+        const sut = createSut();
+        const document = new Document([
+            "~~~md",
+            "|a|b|",
+            "|-|-|",
+            "~~~"
+        ].join("\n"));
+
+        let range = sut.getNextRange(document, 0);
+
+        assert.strictEqual(range, null);
+    });
+
+    test("getNextRange() does not close a fence with a shorter or different fence", () => {
+        const sut = createSut();
+        const document = new Document([
+            "````",
+            "```",
+            "~~~~",
+            "|a|b|",
+            "|-|-|",
+            "````",
+            "|c|d|",
+            "|-|-|"
+        ].join("\n"));
+
+        let range = sut.getNextRange(document, 0);
+
+        assert.deepStrictEqual(range, new Range(6, 7));
+    });
+
+    test("getNextRange() skips a table after a fence that is not closed", () => {
+        const sut = createSut();
+        const document = new Document([
+            "```js",
+            "|a|b|",
+            "|-|-|"
+        ].join("\n"));
+
+        let range = sut.getNextRange(document, 0);
+
+        assert.strictEqual(range, null);
+    });
+
+    test("getNextRange() does not treat inline code with backticks as a fence", () => {
+        const sut = createSut();
+        const document = new Document([
+            "```|a|```",
+            "|c|d|",
+            "|-|-|"
+        ].join("\n"));
+
+        let range = sut.getNextRange(document, 0);
+
+        assert.deepStrictEqual(range, new Range(1, 2));
+    });
+
+    test("getNextRange() ignores ignore-start markers inside a fenced code block", () => {
+        const sut = createSut();
+        const document = new Document([
+            "```",
+            "<!-- markdown-table-prettify-ignore-start -->",
+            "```",
+            "|c|d|",
+            "|-|-|"
+        ].join("\n"));
+
+        let range = sut.getNextRange(document, 0);
+
+        assert.deepStrictEqual(range, new Range(3, 4));
+    });
+
+    test("getRangeContainingLine() returns null when the cursor is inside a fenced code block", () => {
+        const sut = createSut();
+        const document = new Document([
+            "```",
+            "|a|b|",
+            "|-|-|",
+            "|1|2|",
+            "```"
+        ].join("\n"));
+
+        let range = sut.getRangeContainingLine(document, 2);
+
+        assert.strictEqual(range, null);
+    });
+
     function createSut() {
         return new TableFinder(new TableValidator(new SelectionInterpreter(true)));
     }
