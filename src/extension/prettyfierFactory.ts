@@ -34,7 +34,10 @@ export function invalidateCache() {
 }
 
 export function getSupportLanguageIds() {
-    return [ "markdown", ...getConfigurationValue<Array<string>>("extendedLanguages", []) ];
+    const extended = getConfigurationValue<Array<string>>("extendedLanguages", []);
+    // VS Code uses language id "skill" for SKILL.md (Agent Skills); include it by default.
+    const defaults = ["markdown", "skill"];
+    return [...defaults, ...extended.filter(id => !defaults.includes(id))];
 }
 
 export function getDocumentRangePrettyfier() {

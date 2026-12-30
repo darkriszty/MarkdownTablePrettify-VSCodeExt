@@ -45,7 +45,7 @@
         "markdownTablePrettify.extendedLanguages": {
           "type": "array",
           "default": [],
-          "description": "Additional VSCode language identifiers to register the formatter for. Eg: [ 'ruby' ]"
+          "description": "Additional VSCode language identifiers to register the formatter for (beyond the built-in markdown and skill). Eg: [ 'ruby' ]"
         },
         "markdownTablePrettify.columnPadding": {
           "type": "integer",
